@@ -156,10 +156,10 @@ CLUSTER_STRATEGIES = [
     "Increased marketing spend; pilot new machine classes first; flexible lease incentives.",
 ]
 CLUSTER_STANDOUTS = [
-    "Below-average across most segments — low revenue & volume buckets",
+    "Mostly unknown segment data — lowest volume and least competitive",
     "Highest Volume_Segment in contested markets with Competitiveness_Flag = Yes",
     "High Profit_Bucket relative to Casino_Size — efficient, profitable smaller venues",
-    "High EA_Segment & Market_Potential_Segment — low current share but high headroom",
+    "High EA_Segment & Market_Potential_Segment — bigger venues with the most growth headroom",
 ]
 
 MISSING_MARKERS = {"None", "-", "", "nan", "NaN"}
@@ -186,7 +186,7 @@ def load_and_process():
 
     df_clean = df.copy()
     for col in df_clean.columns:
-        if df_clean[col].dtype == object:
+        if pd.api.types.is_object_dtype(df_clean[col]) or pd.api.types.is_string_dtype(df_clean[col]):
             s = df_clean[col].astype(str).str.strip()
             df_clean[col] = s.where(~s.isin(MISSING_MARKERS), other=np.nan)
 
@@ -616,13 +616,13 @@ elif page == "📈 K Selection":
     st.markdown("<div class='section-header'>Algorithm Comparison</div>", unsafe_allow_html=True)
     algo_data = pd.DataFrame({
         "Algorithm": ["K-Means (K=4)", "Agglomerative (K=4)", "DBSCAN"],
-        "Silhouette": [0.44, 0.45, 0.59],
-        "Noise Points": ["0%", "0%", "9.4%"],
+        "Silhouette": [0.40, 0.38, 0.11],
+        "Noise Points": ["0%", "0%", "14.7%"],
         "Selected": ["✅ YES", "❌ NO", "❌ NO"],
         "Reason": [
-            "Best interpretability, scalable, stable clusters",
-            "Slightly higher sil but computationally heavy",
-            "9.4% noise — every customer needs a segment"
+            "Best silhouette, interpretable, scalable, stable clusters",
+            "Lower silhouette and computationally heavy",
+            "14.7% noise — every customer needs a segment"
         ]
     })
     st.dataframe(algo_data.set_index("Algorithm"), use_container_width=True)
@@ -670,7 +670,7 @@ elif page == "📈 K Selection":
     with col_b:
         st.metric("Calinski-Harabász", f"{ch:,.2f}", "Strong compactness")
     with col_c:
-        st.metric("ARI Sub-sample Stability", "0.917 ± 0.042", "80% sub-samples")
+        st.metric("ARI Sub-sample Stability", "0.982 ± 0.012", "80% sub-samples")
 
 # ══════════════════════════════════════════════════════════════════════════════
 # PAGE: OUTLIER ANALYSIS
@@ -764,8 +764,8 @@ elif page == "📋 Assumptions":
          "VH (Very High) is encoded as 4, above H=3, preserving the full ordinal hierarchy."),
         ("Competitiveness_Flag Binary Encoding",
          "This flag appears as 'Yes' or '-' (dash) in the dataset. "
-         "All 3,030 customers map to either Yes=1 or Unknown=0 due to source data structure. "
-         "Zero variance is noted — this feature is retained for completeness but adds minimal clustering signal."),
+         "Yes is encoded as 1 (1,439 customers) and the dash is treated as Unknown = 0 (1,591 customers), "
+         "so the flag is a real binary feature that helps separate the High-Volume Competitive cluster."),
         ("Outliers Retained",
          "Isolation Forest (contamination=0.03) flagged 91 customers (~3%) as multivariate anomalies. "
          "These were flagged for business review, NOT deleted. "
@@ -783,11 +783,11 @@ elif page == "📋 Assumptions":
          "(220 'No Address Found' placeholders, ~600 shared addresses). "
          "Geography-based targeting is a separate analysis concern."),
         ("K-Means Over DBSCAN/Agglomerative",
-         "All three algorithms were evaluated. DBSCAN achieved higher silhouette (0.59) but pushed 9.4% "
+         "All three algorithms were evaluated. DBSCAN scored only 0.11 and pushed 14.7% "
          "of customers into 'noise' — unacceptable for a complete business segmentation. "
-         "Agglomerative achieved similar silhouette to K-Means (0.45 vs 0.44) but is computationally "
-         "heavier with no meaningful business benefit. K-Means was selected for interpretability, "
-         "scalability, and stability (ARI 0.88–0.92 across reseeds)."),
+         "Agglomerative scored slightly lower than K-Means (0.38 vs 0.40) and is computationally "
+         "heavier with no business benefit. K-Means was selected for interpretability, "
+         "scalability, and stability (ARI 0.98–1.00 across reseeds and sub-samples)."),
     ]
 
     for i, (title, text) in enumerate(assumptions):
@@ -809,10 +809,10 @@ elif page == "📋 Assumptions":
         ("Step 6", "Algorithm Comparison", "K-Means vs Agglomerative vs DBSCAN silhouette comparison"),
         ("Step 7", "Choose K", "Elbow + Calinski-Harabász + business logic → K=4"),
         ("Step 8", "Final K-Means", "K=4, n_init=20, all 3,030 customers assigned"),
-        ("Step 9", "PCA Visualization", "2D projection, 57.4% variance explained"),
+        ("Step 9", "PCA Visualization", "2D projection, 56.4% variance explained"),
         ("Step 10", "Outlier Detection", "Isolation Forest, contamination=0.03, 91 flagged"),
         ("Step 11", "Cluster Profiling", "Business names + marketing strategies per cluster"),
-        ("Step 12", "Validation", "Silhouette 0.44, CH 1009.54, ARI stability 0.88–0.92"),
+        ("Step 12", "Validation", "Silhouette 0.40, CH 1105.92, ARI stability 0.98–1.00"),
     ]
     step_df = pd.DataFrame(steps, columns=["Step", "Name", "Description"])
     st.dataframe(step_df.set_index("Step"), use_container_width=True)

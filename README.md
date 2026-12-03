@@ -37,6 +37,9 @@ Venture-Creed/
 ├── Clustering_Data.ftr          # Raw dataset (feather format)
 ├── Data_Description.xlsx        # Data dictionary
 ├── venture_creed_clustering.py  # Main analysis script (Steps 0–12)
+├── export_for_tableau.py        # Builds the Tableau-ready CSV
+├── app.py                       # Streamlit ML app (7 pages)
+├── customer_kpi_dashboard.py    # Streamlit KPI dashboard (Plotly)
 ├── requirements.txt             # Python dependencies
 ├── README.md                    # Project documentation
 │
@@ -48,7 +51,8 @@ Venture-Creed/
     ├── 05_cluster_heatmap.png              # Cluster feature heatmap
     ├── 06_cluster_distribution.png         # Customer count per cluster
     ├── venture_creed_clustered_customers.csv  # Full output with cluster labels
-    └── cluster_summary_card.csv            # Cluster personas & strategies
+    ├── cluster_summary_card.csv            # Cluster personas & strategies
+    └── venture_creed_tableau_ready.csv     # Tableau feed (scores, labels, PC1/PC2)
 ```
 
 ---
@@ -82,9 +86,9 @@ All 12 features are ordinal (L/M/H, Low/Medium/High, etc.) → map to numeric sc
 
 | Algorithm | Silhouette Score | Notes |
 |-----------|-----------------|-------|
-| **K-Means (K=4)** | **0.44** | ✅ Best interpretability & scalability |
-| Agglomerative (K=4) | 0.45 | Computationally heavier, similar result |
-| DBSCAN | 0.59* | ❌ Pushes 9.4% to noise — unacceptable |
+| **K-Means (K=4)** | **0.40** | ✅ Best score, interpretability & scalability |
+| Agglomerative (K=4) | 0.38 | Computationally heavier, slightly worse |
+| DBSCAN | 0.11* | ❌ Pushes 14.7% to noise — unacceptable |
 
 *DBSCAN silhouette computed only on non-noise points.
 
@@ -94,14 +98,15 @@ All 12 features are ordinal (L/M/H, Low/Medium/High, etc.) → map to numeric sc
 Computed Inertia (elbow), Silhouette, and Calinski-Harabász for K=2 to K=10:
 - Elbow bends at **K=4**
 - CH score peaks around K=3–4
+- Silhouette keeps rising with K (common on discrete ordinal data), so it was not the main selector
 - **K=4 selected** — interpretable, stable, aligned with business segmentation logic
 
 ### Step 8 — Final K-Means Model
 Fit K-Means with K=4, 20 initializations (`n_init=20`) for stability.  
-All 3,030 customers assigned a cluster. Cluster sizes range 12%–58% — no degenerate clusters.
+All 3,030 customers assigned a cluster. Cluster sizes range 12%–36% — no degenerate clusters.
 
 ### Step 9 — 2D Visualization (PCA)
-PCA reduces 12 features to 2 principal components (**57.4% variance explained**). Clusters are visibly separated in PCA space.
+PCA reduces 12 features to 2 principal components (**56.4% variance explained**). Clusters are visibly separated in PCA space.
 
 ### Step 10 — Outlier Detection (Isolation Forest)
 IsolationForest (`contamination=0.03`) flags **91 customers (3.0%)** as multivariate anomalies.  
@@ -111,19 +116,19 @@ IsolationForest (`contamination=0.03`) flags **91 customers (3.0%)** as multivar
 
 | Cluster | Name | Size | Key Standout | Marketing Strategy |
 |---------|------|------|-------------|-------------------|
-| **0** | Standard / Low-Engagement Base | 1,770 (58.4%) | Below-average across most segments | Re-engagement campaigns; entry-level lease promos; educational webinars |
-| **1** | High-Volume Competitive Accounts | 455 (15.0%) | Highest Volume_Segment; in contested markets | Loyalty discounts; dedicated account managers; custom SLA packages |
-| **2** | Lean High-Margin Accounts | 441 (14.6%) | High Profit relative to Casino_Size | **Benefits Bonanza** loyalty programme; premium machine upsell |
-| **3** | High-Growth Potential Early Adopters | 364 (12.0%) | High EA_Segment & Market_Potential | Increased marketing spend; pilot new machines; flexible lease incentives |
+| **0** | Standard / Low-Engagement Base | 1,085 (35.8%) | Mostly unknown segment data; lowest volume, least competitive | Re-engagement campaigns; entry-level lease promos; educational webinars |
+| **1** | High-Volume Competitive Accounts | 1,024 (33.8%) | Highest Volume & Density; most often in contested markets | Loyalty discounts; dedicated account managers; custom SLA packages |
+| **2** | Lean High-Margin Accounts | 566 (18.7%) | High Profit but low Revenue & small Casino_Size | **Benefits Bonanza** loyalty programme; premium machine upsell |
+| **3** | High-Growth Potential Early Adopters | 355 (11.7%) | Highest Market_Potential, EA_Segment & Propensity; bigger venues | Increased marketing spend; pilot new machines; flexible lease incentives |
 
 ### Step 12 — Validation
 
 | Metric | Score | Interpretation |
 |--------|-------|---------------|
-| Silhouette Score | **0.44** | Moderate-strong cluster separation |
-| Calinski-Harabász | **1,009.54** | Strong cluster compactness |
-| ARI (re-seed stability) | **0.880 ± 0.094** | Highly stable across 5 random seeds |
-| ARI (sub-sample stability) | **0.917 ± 0.042** | Excellent stability on 80% sub-samples |
+| Silhouette Score | **0.40** | Moderate-strong cluster separation |
+| Calinski-Harabász | **1,105.92** | Strong cluster compactness |
+| ARI (re-seed stability) | **1.000 ± 0.000** | Identical clusters across 5 random seeds |
+| ARI (sub-sample stability) | **0.982 ± 0.012** | Excellent stability on 80% sub-samples |
 
 ---
 
@@ -145,7 +150,7 @@ IsolationForest (`contamination=0.03`) flags **91 customers (3.0%)** as multivar
 1. **Structured missingness** — Entire segment families (Revenue_Bucket, Profit_Bucket, etc.) are absent for ~65% of customers. This is treated as a meaningful unknown state, not random noise.
 2. **Ordinal ordering preserved** — L < M < H, Late Adopter < Trend Follower < Early Adopter — validated against business definitions in the data dictionary.
 3. **`VH` (Very High)** in `Market_Potential_Segment` encoded as 4 (above H=3).
-4. **Competitiveness_Flag** (`Yes`/`-`) treated as binary (1/0) — all values map to 1 due to source data structure.
+4. **Competitiveness_Flag** (`Yes`/`-`) treated as binary: `Yes` = 1 (1,439 customers), `-` = Unknown = 0 (1,591 customers).
 5. **Outliers retained** — 3% flagged by Isolation Forest are reviewed, not deleted; extreme behavior often indicates high-value accounts.
 
 ---
@@ -164,6 +169,11 @@ pip install -r requirements.txt
 python venture_creed_clustering.py
 
 # 4. View outputs in ./outputs/
+
+# 5. (Optional) Refresh the Tableau feed and run the apps
+python export_for_tableau.py
+streamlit run app.py
+streamlit run customer_kpi_dashboard.py
 ```
 
 **Requirements:** Python 3.8+
@@ -186,6 +196,8 @@ python venture_creed_clustering.py
 - **scikit-learn** — KMeans, Agglomerative, DBSCAN, PCA, IsolationForest
 - **matplotlib / seaborn** — Visualization
 - **pyarrow** — Feather file I/O
+- **Streamlit / Plotly** — Interactive ML app and KPI dashboard
+- **Tableau** — Business dashboard
 
 ---
 
