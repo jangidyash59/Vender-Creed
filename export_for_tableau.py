@@ -51,7 +51,7 @@ behavioral_cols = [c for c in df.columns if c not in ["Customer_ID"] + geo_cols]
 
 df_clean = df.copy()
 for col in df_clean.columns:
-    if df_clean[col].dtype == object:
+    if pd.api.types.is_object_dtype(df_clean[col]) or pd.api.types.is_string_dtype(df_clean[col]):
         s = df_clean[col].astype(str).str.strip()
         df_clean[col] = s.where(~s.isin(MISSING_MARKERS), other=np.nan)
 
@@ -98,8 +98,9 @@ final["Is_Outlier"]    = (outlier_flags == -1).astype(int)
 final["Outlier_Label"] = final["Is_Outlier"].map({0: "Normal", 1: "Outlier"})
 
 # PCA scatter coordinates
-final[f"PC1_{v1}pct"] = X_pca[:, 0].round(4)
-final[f"PC2_{v2}pct"] = X_pca[:, 1].round(4)
+final["PC1"] = X_pca[:, 0].round(4)
+final["PC2"] = X_pca[:, 1].round(4)
+print(f"PCA variance explained: PC1 {v1}%, PC2 {v2}%")
 
 # Numeric scores (for heatmap / aggregation)
 for col in df_encoded.columns:

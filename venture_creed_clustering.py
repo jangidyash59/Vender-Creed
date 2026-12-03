@@ -77,7 +77,7 @@ def normalise_missing(series: pd.Series) -> pd.Series:
 
 df_clean = df.copy()
 for col in df_clean.columns:
-    if df_clean[col].dtype == object:
+    if pd.api.types.is_object_dtype(df_clean[col]) or pd.api.types.is_string_dtype(df_clean[col]):
         df_clean[col] = normalise_missing(df_clean[col])
 
 print("\n  Missing-value rate per column (after normalisation):")
@@ -147,9 +147,11 @@ ORDINAL_MAPS = {
 df_encoded = df_model.copy()
 for col, mapping in ORDINAL_MAPS.items():
     if col in df_encoded.columns:
+        # Fail loudly on any value the map doesn't know. A silent median fill here
+        # once hid a pandas 3 bug where missing markers were never normalised.
+        unmapped = set(df_encoded[col].unique()) - set(mapping)
+        assert not unmapped, f"{col}: unmapped values {unmapped}"
         df_encoded[col] = df_encoded[col].map(mapping)
-        # Fill any unmapped value (shouldn't happen, but safety net) with median
-        df_encoded[col] = df_encoded[col].fillna(df_encoded[col].median())
 
 print("  Unique values check after encoding:")
 print(df_encoded.apply(lambda s: s.nunique()).to_string())
@@ -160,6 +162,8 @@ print(df_encoded.head(5).to_string())
 
 print("\n  Feature variances:")
 print(df_encoded.var().round(4).to_string())
+zero_var = df_encoded.columns[df_encoded.var() == 0].tolist()
+assert not zero_var, f"Constant features carry no signal (check missing-value cleaning): {zero_var}"
 
 corr_matrix = df_encoded.corr()
 high_corr = [(c1, c2, round(corr_matrix.loc[c1, c2], 3))
@@ -325,7 +329,7 @@ cluster_meta = {
     0: {
         "name"     : "Standard / Low-Engagement Base",
         "short"    : "Low-Engagement Base",
-        "standout" : "Below-average across most segments; low revenue & volume buckets",
+        "standout" : "Mostly unknown segment data; lowest volume and least competitive",
         "strategy" : (
             "Re-engagement campaigns; entry-level lease promotions; "
             "educational webinars on product benefits to increase adoption."
@@ -352,7 +356,7 @@ cluster_meta = {
     3: {
         "name"     : "High-Growth Potential Early Adopters",
         "short"    : "High-Growth Early Adopters",
-        "standout" : "High EA_Segment & Market_Potential_Segment -- low current share but high headroom",
+        "standout" : "High EA_Segment & Market_Potential_Segment -- bigger venues with the most growth headroom",
         "strategy" : (
             "Increased marketing spend; pilot new machine classes first; "
             "flexible lease incentives to encourage trial and capture growth."

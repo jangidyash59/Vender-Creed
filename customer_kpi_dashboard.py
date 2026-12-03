@@ -99,7 +99,7 @@ def load_and_cluster():
     # Normalize missing
     df_clean = df.copy()
     for col in df_clean.columns:
-        if df_clean[col].dtype == object:
+        if pd.api.types.is_object_dtype(df_clean[col]) or pd.api.types.is_string_dtype(df_clean[col]):
             s = df_clean[col].astype(str).str.strip()
             df_clean[col] = s.where(~s.isin(MISSING_MARKERS), other=np.nan)
 
@@ -654,6 +654,6 @@ with st.expander("📄 View Detailed Customer Data", expanded=False):
 st.markdown("---")
 st.caption(
     "Dashboard built on Venture Creed clustering pipeline · "
-    "K-Means (K=4) · Silhouette 0.44 · CH 1,009 · ARI 0.88–0.92 · "
+    "K-Means (K=4) · Silhouette 0.40 · CH 1,106 · ARI 0.98–1.00 · "
     "Data: 3,030 B2B casino gaming accounts"
 )
